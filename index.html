@@ -39,6 +39,16 @@
       padding: 16px 40px;
       font-size: 20px;
     }
+    input {
+      background: #374151;
+      color: white;
+      border: 2px solid #f97316;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 18px;
+      text-align: center;
+      width: 70%;
+    }
     .lencana {
       display: inline-block;
       background: #374151;
@@ -49,6 +59,10 @@
     }
     .mati {
       opacity: 0.3;
+    }
+    .baris {
+      text-align: left;
+      margin: 6px 0;
     }
   </style>
 </head>
@@ -73,6 +87,10 @@
   </div>
 
   <div class="kartu">
+    <p>Nama panggilan (2-15 huruf):</p>
+    <input id="nama" maxlength="15"
+      placeholder="contoh: Rani"
+      oninput="simpanNama()">
     <h2 id="waktu">00:00</h2>
     <p id="sesi">Jarak lari ini: 0.00 km</p>
     <p id="gps">📡 GPS: belum aktif</p>
@@ -80,12 +98,29 @@
       onclick="mulaiStop()">
       ▶ MULAI LARI
     </button>
+    <p id="status"></p>
     <p>
       <button onclick="tesTambah()"
         style="background:#374151;
         font-size:16px;
         padding:10px 24px;">
         +1 km (tes)
+      </button>
+    </p>
+  </div>
+
+  <div class="kartu">
+    <h2>🏆 Papan Skor</h2>
+    <h3>Total jarak terjauh</h3>
+    <div id="papanTotal"></div>
+    <h3>Sekali lari terjauh</h3>
+    <div id="papanJauh"></div>
+    <p>
+      <button onclick="muatPapan()"
+        style="background:#374151;
+        font-size:14px;
+        padding:8px 20px;">
+        🔄 Segarkan
       </button>
     </p>
   </div>
@@ -109,6 +144,11 @@
   </div>
 
   <script>
+    const SB_URL =
+      "https://oytafbrsuapvphxgfgsl.supabase.co";
+    const SB_KEY =
+      "sb_publishable_eqXVOnN_L0jjwmpjJQCawQ_Q0SfO9w6";
+
     const daftar = [
       ["🐣 Langkah Awal", 0],
       ["🌪️ Pemburu Angin", 10],
@@ -160,6 +200,7 @@
     let harian = baca("harian",
       { tgl: "", km: 0 });
     let misi = baca("misi", 0);
+    let namaPemain = baca("namaPemain", "");
 
     let kmSesi = 0;
     let detik = 0;
@@ -206,6 +247,15 @@
       return 0;
     }
 
+    function namaRank(jarak) {
+      let i = 0;
+      while (i < daftar.length - 1 &&
+             jarak >= daftar[i + 1][1]) {
+        i++;
+      }
+      return daftar[i][0];
+    }
+
     function hitung(a, b, c, d) {
       const R = 6371;
       const r = Math.PI / 180;
@@ -216,6 +266,11 @@
         Math.cos(a * r) * Math.cos(c * r) *
         Math.sin(dLon / 2) ** 2;
       return 2 * R * Math.asin(Math.sqrt(x));
+    }
+
+    function simpanNama() {
+      namaPemain = cari("nama").value.trim();
+      simpan("namaPemain", namaPemain);
     }
 
     function tampil() {
@@ -265,13 +320,8 @@
 
     function tampilStreak() {
       const s = streakAktif();
-      if (s === 0) {
-        cari("streakTeks").textContent =
-          "🔥 Streak: 0 hari";
-      } else {
-        cari("streakTeks").textContent =
-          "🔥 Streak: " + s + " hari";
-      }
+      cari("streakTeks").textContent =
+        "🔥 Streak: " + s + " hari";
     }
 
     function tampilLencana() {
@@ -321,6 +371,99 @@
       tampilStreak();
       tampilLencana();
       tampilRiwayat();
+    }
+
+    function isiPapan(id, data, kolom) {
+      const kotak = cari(id);
+      kotak.innerHTML = "";
+      if (!Array.isArray(data) ||
+          data.length === 0) {
+        kotak.textContent =
+          "Belum ada data. Jadilah yang pertama!";
+        return;
+      }
+      data.forEach(function (d, i) {
+        const baris =
+          document.createElement("p");
+        baris.className = "baris";
+        const nomor = ["🥇", "🥈", "🥉"][i] ||
+          (i + 1) + ".";
+        baris.textContent =
+          nomor + " " + d.nama + " · " +
+          Number(d[kolom]).toFixed(2) + " km" +
+          " · " + namaRank(Number(d.total_km));
+        kotak.appendChild(baris);
+      });
+    }
+
+    async function ambilPapan(urut) {
+      const r = await fetch(
+        SB_URL + "/rest/v1/papan?select=*" +
+        "&order=" + urut +
+        ".desc&limit=10",
+        { headers: { apikey: SB_KEY } });
+      if (!r.ok) throw new Error("gagal");
+      return r.json();
+    }
+
+    async function muatPapan() {
+      try {
+        const a = await ambilPapan("total_km");
+        const b = await ambilPapan("terjauh");
+        isiPapan("papanTotal", a, "total_km");
+        isiPapan("papanJauh", b, "terjauh");
+      } catch (e) {
+        cari("papanTotal").textContent =
+          "⚠️ Gagal memuat papan skor.";
+        cari("papanJauh").textContent = "";
+      }
+    }
+
+    async function kirimSkor(kmKirim, detikKirim) {
+      const status = cari("status");
+      const nama = cari("nama").value.trim();
+      if (kmKirim < 0.1) {
+        status.textContent =
+          "Lari terlalu pendek (min 0.1 km) " +
+          "untuk masuk papan skor.";
+        return;
+      }
+      if (nama.length < 2) {
+        status.textContent =
+          "⚠️ Isi nama panggilan dulu supaya " +
+          "skor masuk papan skor.";
+        return;
+      }
+      status.textContent = "⏳ Mengirim skor...";
+      try {
+        const r = await fetch(
+          SB_URL + "/rest/v1/lari", {
+            method: "POST",
+            headers: {
+              apikey: SB_KEY,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal"
+            },
+            body: JSON.stringify({
+              nama: nama,
+              km: Number(kmKirim.toFixed(2)),
+              detik: detikKirim
+            })
+          });
+        if (r.ok) {
+          status.textContent =
+            "✅ Skor terkirim ke papan skor!";
+        } else {
+          status.textContent =
+            "❌ Skor ditolak server " +
+            "(jarak atau waktu tidak wajar).";
+        }
+      } catch (e) {
+        status.textContent =
+          "❌ Tidak ada internet, skor " +
+          "tidak terkirim.";
+      }
+      muatPapan();
     }
 
     function tampilWaktu() {
@@ -429,6 +572,7 @@
         detik = 0;
         terakhir = null;
         mulai = Date.now();
+        cari("status").textContent = "";
         jam = setInterval(function () {
           detik = Math.floor(
             (Date.now() - mulai) / 1000);
@@ -466,12 +610,15 @@
           kunci.release();
           kunci = null;
         }
+        const kmKirim = kmSesi;
+        const detikKirim = detik;
         selesaiLari();
         cari("tombol").textContent =
           "▶ MULAI LARI";
         cari("gps").textContent =
           "📡 GPS: belum aktif";
         tampilSemua();
+        kirimSkor(kmKirim, detikKirim);
       }
     }
 
@@ -502,7 +649,9 @@
       }
     }
 
+    cari("nama").value = namaPemain;
     tampilSemua();
+    muatPapan();
   </script>
 </body>
 </html>
