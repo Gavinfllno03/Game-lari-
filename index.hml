@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+    content="width=device-width,
+    initial-scale=1">
+  <title>Game Lari</title>
+  <style>
+    body {
+      background: #111827;
+      color: white;
+      font-family: sans-serif;
+      text-align: center;
+      padding: 20px;
+    }
+    .kartu {
+      background: #1f2937;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .bar {
+      background: #374151;
+      border-radius: 10px;
+      height: 14px;
+    }
+    .isi {
+      background: #f97316;
+      border-radius: 10px;
+      height: 14px;
+      width: 30%;
+    }
+    button {
+      background: #f97316;
+      color: white;
+      border: none;
+      border-radius: 30px;
+      padding: 16px 40px;
+      font-size: 20px;
+    }
+    .lencana {
+      display: inline-block;
+      background: #374151;
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin: 4px;
+      font-size: 14px;
+    }
+    .mati {
+      opacity: 0.3;
+    }
+  </style>
+</head>
+<body>
+  <h1>🏃 Game Lari</h1>
+
+  <div class="kartu">
+    <h2 id="rank"></h2>
+    <p id="total"></p>
+    <div class="bar">
+      <div class="isi" id="isi"></div>
+    </div>
+    <p id="sisa"></p>
+  </div>
+
+  <div class="kartu">
+    <h2 id="streakTeks"></h2>
+    <p id="misiTeks"></p>
+    <div class="bar">
+      <div class="isi" id="misiIsi"></div>
+    </div>
+  </div>
+
+  <div class="kartu">
+    <h2 id="waktu">00:00</h2>
+    <p id="sesi">Jarak lari ini: 0.00 km</p>
+    <p id="gps">📡 GPS: belum aktif</p>
+    <button id="tombol"
+      onclick="mulaiStop()">
+      ▶ MULAI LARI
+    </button>
+    <p>
+      <button onclick="tesTambah()"
+        style="background:#374151;
+        font-size:16px;
+        padding:10px 24px;">
+        +1 km (tes)
+      </button>
+    </p>
+  </div>
+
+  <div class="kartu">
+    <h2>🏅 Lencana</h2>
+    <div id="lencana"></div>
+  </div>
+
+  <div class="kartu">
+    <h2>📜 Riwayat Lari</h2>
+    <div id="riwayat"></div>
+    <p>
+      <button onclick="hapusData()"
+        style="background:#374151;
+        font-size:14px;
+        padding:8px 20px;">
+        Hapus semua data
+      </button>
+    </p>
+  </div>
+
+  <script>
+    const daftar = [
+      ["🐣 Langkah Awal", 0],
+      ["🌪️ Pemburu Angin", 10],
+      ["⚡ Kilat Jalanan", 30],
+      ["🔥 Bara Aspal", 75],
+      ["🦅 Elang Fajar", 150],
+      ["👑 Legenda Lintasan", 300]
+    ];
+
+    const TARGET = 2;
+
+    const semuaLencana = [
+      ["👟 Lari Pertama",
+        function () { return km > 0; }],
+      ["🔥 Streak 3 Hari",
+        function () {
+          return streakAktif() >= 3;
+        }],
+      ["🏅 Sekali Lari 5 km",
+        function () { return rekor >= 5; }],
+      ["🚀 Total 10 km",
+        function () { return km >= 10; }],
+      ["🌟 Misi Harian Selesai",
+        function () { return misi > 0; }]
+    ];
+
+    function baca(nama, awal) {
+      try {
+        const t = localStorage.getItem(nama);
+        if (t === null) return awal;
+        return JSON.parse(t);
+      } catch (e) {
+        return awal;
+      }
+    }
+
+    function simpan(nama, nilai) {
+      try {
+        localStorage.setItem(
+          nama, JSON.stringify(nilai));
+      } catch (e) {}
+    }
+
+    let km = baca("km", 0);
+    let rekor = baca("rekor", 0);
+    let riwayat = baca("riwayat", []);
+    let streak = baca("streak", 0);
+    let hariTerakhir = baca("hariTerakhir", "");
+    let harian = baca("harian",
+      { tgl: "", km: 0 });
+    let misi = baca("misi", 0);
+
+    let kmSesi = 0;
+    let detik = 0;
+    let mulai = 0;
+    let jam = null;
+    let lari = false;
+    let pantau = null;
+    let terakhir = null;
+    let kunci = null;
+
+    function cari(id) {
+      return document.getElementById(id);
+    }
+
+    function dua(n) {
+      return n < 10 ? "0" + n : n;
+    }
+
+    function teksWaktu(d) {
+      return dua(Math.floor(d / 60)) +
+        ":" + dua(d % 60);
+    }
+
+    function hariIni(mundur) {
+      const d = new Date(
+        Date.now() - (mundur || 0) * 86400000);
+      return d.getFullYear() + "-" +
+        dua(d.getMonth() + 1) + "-" +
+        dua(d.getDate());
+    }
+
+    function kmHari() {
+      if (harian.tgl === hariIni(0)) {
+        return harian.km;
+      }
+      return 0;
+    }
+
+    function streakAktif() {
+      if (hariTerakhir === hariIni(0) ||
+          hariTerakhir === hariIni(1)) {
+        return streak;
+      }
+      return 0;
+    }
+
+    function hitung(a, b, c, d) {
+      const R = 6371;
+      const r = Math.PI / 180;
+      const dLat = (c - a) * r;
+      const dLon = (d - b) * r;
+      const x =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(a * r) * Math.cos(c * r) *
+        Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(x));
+    }
+
+    function tampil() {
+      let i = 0;
+      while (i < daftar.length - 1 &&
+             km >= daftar[i + 1][1]) {
+        i++;
+      }
+      const kini = daftar[i];
+      const next = daftar[i + 1];
+      cari("rank").textContent = kini[0];
+      cari("total").textContent =
+        "Total: " + km.toFixed(2) + " km";
+
+      let persen = 100;
+      let pesan = "Rank tertinggi! 🎉";
+      if (next) {
+        persen = (km - kini[1]) /
+          (next[1] - kini[1]) * 100;
+        pesan = (next[1] - km).toFixed(2) +
+          " km lagi ke " + next[0];
+      }
+      cari("isi").style.width =
+        persen + "%";
+      cari("sisa").textContent = pesan;
+    }
+
+    function tampilMisi() {
+      let hari = kmHari();
+      if (lari) hari = hari + kmSesi;
+      let persen = hari / TARGET * 100;
+      if (persen > 100) persen = 100;
+      cari("misiIsi").style.width =
+        persen + "%";
+      if (hari >= TARGET) {
+        cari("misiTeks").textContent =
+          "✅ Misi hari ini selesai! (" +
+          hari.toFixed(2) + " km)";
+      } else {
+        cari("misiTeks").textContent =
+          "🎯 Misi hari ini: lari " +
+          TARGET + " km (" +
+          hari.toFixed(2) + "/" +
+          TARGET + " km)";
+      }
+    }
+
+    function tampilStreak() {
+      const s = streakAktif();
+      if (s === 0) {
+        cari("streakTeks").textContent =
+          "🔥 Streak: 0 hari";
+      } else {
+        cari("streakTeks").textContent =
+          "🔥 Streak: " + s + " hari";
+      }
+    }
+
+    function tampilLencana() {
+      const kotak = cari("lencana");
+      kotak.innerHTML = "";
+      semuaLencana.forEach(function (l) {
+        const span =
+          document.createElement("span");
+        span.textContent = l[0];
+        let kelas = "lencana";
+        if (!l[1]()) kelas = "lencana mati";
+        span.className = kelas;
+        kotak.appendChild(span);
+      });
+    }
+
+    function tampilRiwayat() {
+      const kotak = cari("riwayat");
+      kotak.innerHTML = "";
+      if (riwayat.length === 0) {
+        kotak.textContent =
+          "Belum ada lari. Ayo mulai! 💪";
+        return;
+      }
+      const judul =
+        document.createElement("p");
+      judul.textContent =
+        "🏆 Rekor terjauh: " +
+        rekor.toFixed(2) + " km";
+      kotak.appendChild(judul);
+
+      riwayat.slice().reverse()
+        .forEach(function (r) {
+          const baris =
+            document.createElement("p");
+          baris.textContent =
+            r.tgl + " · " +
+            r.km.toFixed(2) + " km · " +
+            teksWaktu(r.detik);
+          kotak.appendChild(baris);
+        });
+    }
+
+    function tampilSemua() {
+      tampil();
+      tampilMisi();
+      tampilStreak();
+      tampilLencana();
+      tampilRiwayat();
+    }
+
+    function tampilWaktu() {
+      cari("waktu").textContent =
+        teksWaktu(detik);
+    }
+
+    function tampilSesi() {
+      cari("sesi").textContent =
+        "Jarak lari ini: " +
+        kmSesi.toFixed(2) + " km";
+      tampilMisi();
+    }
+
+    function posisiBaru(p) {
+      const akurasi = p.coords.accuracy;
+      cari("gps").textContent =
+        "📡 GPS aktif (akurasi ±" +
+        Math.round(akurasi) + " m)";
+      if (akurasi > 30) return;
+
+      const titik = {
+        lat: p.coords.latitude,
+        lon: p.coords.longitude
+      };
+      if (!terakhir) {
+        terakhir = titik;
+        return;
+      }
+      const jarak = hitung(
+        terakhir.lat, terakhir.lon,
+        titik.lat, titik.lon);
+
+      if (jarak < 0.005) return;
+      if (jarak < 0.1) {
+        kmSesi = kmSesi + jarak;
+        tampilSesi();
+      }
+      terakhir = titik;
+    }
+
+    function gpsError(e) {
+      let pesan = "📡 GPS gagal: " + e.message;
+      if (e.code === 1) {
+        pesan = "📡 Izin lokasi ditolak. " +
+          "Izinkan lokasi di browser.";
+      }
+      cari("gps").textContent = pesan;
+    }
+
+    async function kunciLayar() {
+      try {
+        if (navigator.wakeLock) {
+          kunci =
+            await navigator.wakeLock
+              .request("screen");
+        }
+      } catch (e) {}
+    }
+
+    function selesaiLari() {
+      if (kmSesi <= 0) return;
+
+      const sebelum = kmHari();
+      const sesudah = sebelum + kmSesi;
+      if (sebelum < TARGET &&
+          sesudah >= TARGET) {
+        misi = misi + 1;
+      }
+      harian = { tgl: hariIni(0), km: sesudah };
+
+      if (hariTerakhir !== hariIni(0)) {
+        if (hariTerakhir === hariIni(1)) {
+          streak = streak + 1;
+        } else {
+          streak = 1;
+        }
+        hariTerakhir = hariIni(0);
+      }
+
+      km = km + kmSesi;
+      if (kmSesi > rekor) rekor = kmSesi;
+      riwayat.push({
+        tgl: new Date().toLocaleDateString(
+          "id-ID",
+          { day: "numeric", month: "short" }),
+        km: kmSesi,
+        detik: detik
+      });
+      if (riwayat.length > 20) {
+        riwayat.shift();
+      }
+      simpan("km", km);
+      simpan("rekor", rekor);
+      simpan("riwayat", riwayat);
+      simpan("streak", streak);
+      simpan("hariTerakhir", hariTerakhir);
+      simpan("harian", harian);
+      simpan("misi", misi);
+    }
+
+    function mulaiStop() {
+      if (!lari) {
+        lari = true;
+        kmSesi = 0;
+        detik = 0;
+        terakhir = null;
+        mulai = Date.now();
+        jam = setInterval(function () {
+          detik = Math.floor(
+            (Date.now() - mulai) / 1000);
+          tampilWaktu();
+        }, 1000);
+        cari("tombol").textContent =
+          "⏹ STOP";
+        tampilWaktu();
+        tampilSesi();
+
+        if (navigator.geolocation) {
+          cari("gps").textContent =
+            "📡 Mencari sinyal GPS...";
+          pantau = navigator.geolocation
+            .watchPosition(
+              posisiBaru, gpsError, {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 20000
+              });
+        } else {
+          cari("gps").textContent =
+            "📡 HP ini tidak mendukung GPS";
+        }
+        kunciLayar();
+      } else {
+        lari = false;
+        clearInterval(jam);
+        if (pantau !== null) {
+          navigator.geolocation
+            .clearWatch(pantau);
+          pantau = null;
+        }
+        if (kunci) {
+          kunci.release();
+          kunci = null;
+        }
+        selesaiLari();
+        cari("tombol").textContent =
+          "▶ MULAI LARI";
+        cari("gps").textContent =
+          "📡 GPS: belum aktif";
+        tampilSemua();
+      }
+    }
+
+    function tesTambah() {
+      if (lari) {
+        kmSesi = kmSesi + 1;
+        tampilSesi();
+      }
+    }
+
+    function hapusData() {
+      if (confirm("Hapus semua data lari?")) {
+        km = 0;
+        rekor = 0;
+        riwayat = [];
+        streak = 0;
+        hariTerakhir = "";
+        harian = { tgl: "", km: 0 };
+        misi = 0;
+        simpan("km", km);
+        simpan("rekor", rekor);
+        simpan("riwayat", riwayat);
+        simpan("streak", streak);
+        simpan("hariTerakhir", hariTerakhir);
+        simpan("harian", harian);
+        simpan("misi", misi);
+        tampilSemua();
+      }
+    }
+
+    tampilSemua();
+  </script>
+</body>
+</html>
