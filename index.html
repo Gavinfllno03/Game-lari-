@@ -64,10 +64,15 @@
       text-align: left;
       margin: 6px 0;
     }
+    .versi {
+      font-size: 12px;
+      opacity: 0.5;
+    }
   </style>
 </head>
 <body>
   <h1>🏃 Game Lari</h1>
+  <p class="versi">versi 7c-2</p>
 
   <div class="kartu">
     <h2 id="rank"></h2>
@@ -402,7 +407,11 @@
         "&order=" + urut +
         ".desc&limit=10",
         { headers: { apikey: SB_KEY } });
-      if (!r.ok) throw new Error("gagal");
+      if (!r.ok) {
+        const isi = await r.text();
+        throw new Error(
+          r.status + ": " + isi.slice(0, 120));
+      }
       return r.json();
     }
 
@@ -414,7 +423,8 @@
         isiPapan("papanJauh", b, "terjauh");
       } catch (e) {
         cari("papanTotal").textContent =
-          "⚠️ Gagal memuat papan skor.";
+          "⚠️ Gagal memuat papan skor. " +
+          e.message;
         cari("papanJauh").textContent = "";
       }
     }
@@ -453,7 +463,7 @@
         if (r.ok) {
           status.textContent =
             "✅ Skor terkirim ke papan skor!";
-         } else {
+        } else {
           const isi = await r.text();
           status.textContent =
             "❌ Gagal (" + r.status + "): " +
@@ -655,4 +665,4 @@
     muatPapan();
   </script>
 </body>
-</html>
+  </html>
