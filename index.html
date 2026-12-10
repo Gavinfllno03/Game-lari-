@@ -453,10 +453,11 @@
         if (r.ok) {
           status.textContent =
             "✅ Skor terkirim ke papan skor!";
-        } else {
+         } else {
+          const isi = await r.text();
           status.textContent =
-            "❌ Skor ditolak server " +
-            "(jarak atau waktu tidak wajar).";
+            "❌ Gagal (" + r.status + "): " +
+            isi.slice(0, 150);
         }
       } catch (e) {
         status.textContent =
