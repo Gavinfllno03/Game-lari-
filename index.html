@@ -72,7 +72,7 @@
 </head>
 <body>
   <h1>🏃 Game Lari</h1>
-  <p class="versi">versi 7c-2</p>
+  <p class="versi">versi 8</p>
 
   <div class="kartu">
     <h2 id="rank"></h2>
@@ -98,6 +98,7 @@
       oninput="simpanNama()">
     <h2 id="waktu">00:00</h2>
     <p id="sesi">Jarak lari ini: 0.00 km</p>
+    <p id="pace">⚡ Pace: --:-- /km</p>
     <p id="gps">📡 GPS: belum aktif</p>
     <button id="tombol"
       onclick="mulaiStop()">
@@ -227,6 +228,13 @@
     function teksWaktu(d) {
       return dua(Math.floor(d / 60)) +
         ":" + dua(d % 60);
+    }
+
+    function teksPace(d, k) {
+      if (k < 0.05 || d <= 0) return "--:--";
+      const p = Math.round(d / k);
+      return dua(Math.floor(p / 60)) +
+        ":" + dua(p % 60);
     }
 
     function hariIni(mundur) {
@@ -365,7 +373,8 @@
           baris.textContent =
             r.tgl + " · " +
             r.km.toFixed(2) + " km · " +
-            teksWaktu(r.detik);
+            teksWaktu(r.detik) + " · pace " +
+            teksPace(r.detik, r.km);
           kotak.appendChild(baris);
         });
     }
@@ -477,9 +486,16 @@
       muatPapan();
     }
 
+    function tampilPace() {
+      cari("pace").textContent =
+        "⚡ Pace: " + teksPace(detik, kmSesi) +
+        " /km";
+    }
+
     function tampilWaktu() {
       cari("waktu").textContent =
         teksWaktu(detik);
+      tampilPace();
     }
 
     function tampilSesi() {
@@ -487,6 +503,7 @@
         "Jarak lari ini: " +
         kmSesi.toFixed(2) + " km";
       tampilMisi();
+      tampilPace();
     }
 
     function posisiBaru(p) {
@@ -665,4 +682,4 @@
     muatPapan();
   </script>
 </body>
-  </html>
+</html>
